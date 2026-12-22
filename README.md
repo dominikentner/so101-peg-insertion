@@ -1,35 +1,27 @@
 # SO-101 peg insertion
 
-Imitation learning for peg-in-hole insertion with a simulated SO-101 arm, using
-MuJoCo and LeRobot. The project will compare ACT with a diffusion policy on
-success rate and failure modes, and test how robust each is to camera and
-kinematic calibration errors.
+Peg-in-hole insertion with a simulated SO-101 arm, learned from demonstrations in MuJoCo
+with LeRobot. The goal is to measure how much camera and joint calibration error ACT and a
+diffusion policy can tolerate before insertions fail.
+
+The arm picks up a 16 mm square peg and inserts it into a 25 mm deep hole with 1 mm
+clearance per side. Peg and hole poses are random. The policies get two camera images and
+the joint positions.
 
 ## Status
 
-- [x] Load the arm and move its joints
-- [x] Task scene and scripted expert (500/500 random layouts solved)
-- [x] Record 100 demonstrations
-- [ ] Train and evaluate ACT
-- [ ] Write up first results
-- [ ] Diffusion policy, domain randomization, calibration-error study
-- [ ] Benchmark both policies on a Jetson Orin Nano: speed, precision, success rate
+| Policy | Success | Layouts |
+|---|---|---|
+| Scripted expert (uses true object poses) | 100% | 500 |
+| ACT | not trained yet | |
+| Diffusion policy | not trained yet | |
 
-## Layout
-
-```
-assets/    robot model
-envs/      task scene, environment and robot descriptions
-expert/    inverse kinematics, scripted expert and recording
-data/      recorded datasets (not in git)
-train/     training configurations
-eval/      evaluation and failure analysis
-scripts/   standalone checks
-```
+Next: train ACT, calibration error study, diffusion policy, domain randomization, inference
+benchmark on a Jetson Orin Nano.
 
 ## Setup
 
-Requires Python 3.12.
+Python 3.12. Developed on macOS (M1).
 
 ```bash
 python3.12 -m venv .venv
@@ -37,78 +29,65 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Watch the simulation
+## Usage
 
-Run from the project folder. On Linux and Windows, use `python` instead of `mjpython`.
+Run everything from the project folder. `mjpython` is only needed for live views on macOS;
+use `python` elsewhere.
 
-```bash
-mjpython -m expert.run --episodes 4 --view      # expert solving the task, live
-mjpython scripts/move_joints.py --view          # each joint moving in turn
-```
-
-To record videos instead:
+Watch the expert, or test it on 500 layouts:
 
 ```bash
-python -m expert.run --episodes 4 --video outputs/expert.mp4
-python scripts/move_joints.py --video outputs/move_joints.mp4
-```
-
-## Test the expert
-
-```bash
+mjpython -m expert.run --episodes 4 --view
 python -m expert.run --episodes 500 --first-seed 1000
 ```
 
-The task is to pick up a 16 mm square peg and insert it into a 25 mm deep hole with 1 mm
-clearance on each side. Peg and hole positions and rotations are random. The expert uses
-exact object poses from the simulator; learned policies will only see the cameras and
-joint positions.
-
-## Record demonstrations
+Record demonstrations (about 12 min on an M1) and browse them:
 
 ```bash
 python -m expert.record --episodes 100
-```
-
-This writes a LeRobot dataset to `data/so101_peg_insertion`. Small random disturbances push
-the arm off course while the recorded actions stay correct, so the data includes recoveries.
-Rendering dominates the run time: about 9 minutes on an M1.
-
-Browse an episode, or watch the disturbed expert live:
-
-```bash
 lerobot-dataset-viz --repo-id local/so101_peg_insertion --root data/so101_peg_insertion --episode-index 0
-mjpython -m expert.run --episodes 4 --disturbance 0.5 --view
 ```
 
-## Train
+Train ACT. A short run first, then the full 100k steps (about 18 h on an M1):
 
 ```bash
+lerobot-train --config_path=train/act.yaml --steps=300 --output_dir=outputs/train/test
 lerobot-train --config_path=train/act.yaml
 ```
 
-Uploading models and logs to Hugging Face, LeRobot's default, is turned off.
-
-## Evaluate
+Resume an interrupted run:
 
 ```bash
-python -m eval.run --policy expert --episodes 100
-python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model
+lerobot-train --config_path=outputs/train/act/checkpoints/last/pretrained_model/train_config.json --resume=true
 ```
 
-Reports the success rate with its 95% interval, how the failures ended and the time per
-decision. Add `--video outputs/eval.mp4` to record it, or use `mjpython` with `--view`.
+Evaluate a checkpoint on layouts not used for training:
 
-## Add a robot
+```bash
+python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model --episodes 100
+```
 
-Everything specific to the arm is in one `Robot` entry in `envs/robots.py`: model file,
-joints, home pose, workspace, and a function that adds the tool frame, finger pads and
-wrist camera.
+| Option | Effect |
+|---|---|
+| `--n-action-steps 25` | replan after 25 actions instead of 100 |
+| `--view` | live view (with `mjpython` on macOS) |
+| `--video outputs/eval.mp4` | save front and wrist views |
+| `--policy expert` | run the scripted expert as a reference |
 
-## Robot model
+Results are written to `outputs/eval/`.
 
-`assets/SO101` is copied unmodified from
-[TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100)
-(`Simulation/SO101`, commit `141aea7`, Apache 2.0). Only the files needed for the
-follower arm are included. Joint zeros use the "new calibration": the middle of each
-joint's range. Finger pads, a grip-force limit and cameras are added in code.
+## Notes
+
+- Demonstrations include small joint disturbances (0.5° std). The recorded action is the
+  undisturbed one, so the data contains corrections.
+- Training layouts use seeds from 10000, evaluation uses lower ones.
+- Grip force is limited to about 8 N. At full motor torque the 20 g peg sank into the soft
+  contacts and slipped while being carried.
+- The hole and finger pads are built from boxes, because MuJoCo collides meshes as convex
+  hulls.
+- Arm-specific settings are in `envs/robots.py`.
+
+## Credits
+
+Robot model from [TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100)
+(commit `141aea7`, Apache 2.0), unmodified in `assets/SO101`.
