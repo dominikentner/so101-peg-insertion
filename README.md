@@ -22,6 +22,8 @@ assets/    robot model
 envs/      task scene, environment and robot descriptions
 expert/    inverse kinematics, scripted expert and recording
 data/      recorded datasets (not in git)
+train/     training configurations
+eval/      evaluation and failure analysis
 scripts/   standalone checks
 ```
 
@@ -78,6 +80,24 @@ Browse an episode, or watch the disturbed expert live:
 lerobot-dataset-viz --repo-id local/so101_peg_insertion --root data/so101_peg_insertion --episode-index 0
 mjpython -m expert.run --episodes 4 --disturbance 0.5 --view
 ```
+
+## Train
+
+```bash
+lerobot-train --config_path=train/act.yaml
+```
+
+Uploading models and logs to Hugging Face, LeRobot's default, is turned off.
+
+## Evaluate
+
+```bash
+python -m eval.run --policy expert --episodes 100
+python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model
+```
+
+Reports the success rate with its 95% interval, how the failures ended and the time per
+decision. Add `--video outputs/eval.mp4` to record it, or use `mjpython` with `--view`.
 
 ## Add a robot
 

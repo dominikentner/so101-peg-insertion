@@ -1,0 +1,20 @@
+# ACT on the recorded demonstrations. Run from the project folder:
+#   lerobot-train --config_path=train/act.yaml
+# Any value can be overridden, for example: --steps=300 --output_dir=outputs/train/test
+dataset:
+  repo_id: local/so101_peg_insertion
+  root: data/so101_peg_insertion
+policy:
+  type: act
+  chunk_size: 100
+  n_action_steps: 100
+  push_to_hub: false # LeRobot uploads models by default
+trackio:
+  enable: false # logs are uploaded by default too
+output_dir: outputs/train/act
+batch_size: 8
+steps: 100000
+save_freq: 20000 # about 0.6 GB per checkpoint
+log_freq: 100
+env_eval_freq: 0 # evaluated separately with eval/run.py
+seed: 1000
