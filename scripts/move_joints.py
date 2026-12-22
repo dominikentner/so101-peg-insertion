@@ -1,4 +1,4 @@
-"""Day 1: load the SO-101 in MuJoCo and move each joint in turn.
+"""Load the SO-101 in MuJoCo and move each joint in turn.
 
     python scripts/move_joints.py                      # headless check
     python scripts/move_joints.py --video out.mp4      # also record a video
@@ -18,7 +18,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-SCENE = Path(__file__).resolve().parents[1] / "third_party" / "SO101" / "scene.xml"
+SCENE = Path(__file__).resolve().parents[1] / "assets" / "SO101" / "scene.xml"
 JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 
 # Arm raised and folded, clear of the floor (rad).

@@ -8,12 +8,21 @@ kinematic calibration errors.
 ## Status
 
 - [x] Load the arm and move its joints
-- [ ] Task scene and scripted expert
+- [x] Task scene and scripted expert (500/500 random layouts solved)
 - [ ] Record 50–100 demonstrations
 - [ ] Train and evaluate ACT
 - [ ] Write up first results
 - [ ] Diffusion policy, domain randomization, calibration-error study
 - [ ] Deploy and benchmark on NVIDIA Jetson / AGX Xavier
+
+## Layout
+
+```
+assets/    robot model
+envs/      task scene, environment and robot descriptions
+expert/    inverse kinematics and scripted expert
+scripts/   standalone checks
+```
 
 ## Setup
 
@@ -25,23 +34,43 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Move the joints
+## Watch the simulation
+
+Run from the project folder. On Linux and Windows, use `python` instead of `mjpython`.
 
 ```bash
-python scripts/move_joints.py                               # headless check
-python scripts/move_joints.py --video outputs/day1_joints.mp4
-mjpython scripts/move_joints.py --view                      # live viewer on macOS
+mjpython -m expert.run --episodes 4 --view      # expert solving the task, live
+mjpython scripts/move_joints.py --view          # each joint moving in turn
 ```
 
-On Linux and Windows, use `python` instead of `mjpython` for the viewer.
+To record videos instead:
 
-The script moves each joint in turn and fails if any joint is ever more than 3°
-from its command.
+```bash
+python -m expert.run --episodes 4 --video outputs/expert.mp4
+python scripts/move_joints.py --video outputs/move_joints.mp4
+```
+
+## Test the expert
+
+```bash
+python -m expert.run --episodes 500 --first-seed 1000
+```
+
+The task is to pick up a 16 mm square peg and insert it into a 25 mm deep hole with 1 mm
+clearance on each side. Peg and hole positions and rotations are random. The expert uses
+exact object poses from the simulator; learned policies will only see the cameras and
+joint positions.
+
+## Add a robot
+
+Everything specific to the arm is in one `Robot` entry in `envs/robots.py`: model file,
+joints, home pose, workspace, and a function that adds the tool frame, finger pads and
+wrist camera.
 
 ## Robot model
 
-`third_party/SO101` is copied unmodified from
+`assets/SO101` is copied unmodified from
 [TheRobotStudio/SO-ARM100](https://github.com/TheRobotStudio/SO-ARM100)
 (`Simulation/SO101`, commit `141aea7`, Apache 2.0). Only the files needed for the
-follower arm are included. Joint zeros use the "new calibration": the middle of
-each joint's range.
+follower arm are included. Joint zeros use the "new calibration": the middle of each
+joint's range. Finger pads, a grip-force limit and cameras are added in code.
