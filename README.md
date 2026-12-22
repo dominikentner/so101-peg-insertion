@@ -13,7 +13,7 @@ kinematic calibration errors.
 - [ ] Train and evaluate ACT
 - [ ] Write up first results
 - [ ] Diffusion policy, domain randomization, calibration-error study
-- [ ] Deploy and benchmark on NVIDIA Jetson / AGX Xavier
+- [ ] Benchmark both policies on a Jetson Orin Nano: speed, precision, success rate
 
 ## Layout
 
