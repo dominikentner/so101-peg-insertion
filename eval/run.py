@@ -86,6 +86,22 @@ def summarize(episodes: list[dict], decision_times: list[float]) -> dict:
     return summary
 
 
+def load_policy(source: str, env: PegInsertionEnv, device=None, n_action_steps=None) -> tuple[Policy, str]:
+    """`expert`, `hold` or a pretrained_model folder. Also returns a name for the results."""
+    if source == "expert":
+        return ExpertPolicy(env), source
+    if source == "hold":
+        return HoldPolicy(), source
+    path = Path(source)
+    if not (path / "config.json").exists():
+        raise FileNotFoundError(f"{path} is not a pretrained_model folder")
+    import torch
+
+    best = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
+    checkpoint = path.resolve().parent
+    return LeRobotPolicy(path, device or best, TASK, n_action_steps), f"{checkpoint.parents[1].name}_{checkpoint.name}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--policy", required=True, help="expert, hold, or a pretrained_model folder")
@@ -102,18 +118,11 @@ def main() -> None:
         parser.error(f"seeds from {FIRST_SEED} are training layouts")
 
     env = PegInsertionEnv()
-    if args.policy in ("expert", "hold"):
-        policy = ExpertPolicy(env) if args.policy == "expert" else HoldPolicy()
-        name = args.name or args.policy
-    else:
-        path = Path(args.policy)
-        if not (path / "config.json").exists():
-            parser.error(f"{path} is not a pretrained_model folder")
-        import torch
-
-        best = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
-        policy = LeRobotPolicy(path, args.device or best, TASK, args.n_action_steps)
-        name = args.name or path.resolve().parents[2].name + "_" + path.resolve().parent.name
+    try:
+        policy, name = load_policy(args.policy, env, args.device, args.n_action_steps)
+    except FileNotFoundError as error:
+        parser.error(str(error))
+    name = args.name or name
 
     frames, viewer = [], None
     clock = {"steps": 0, "start": time.perf_counter()}

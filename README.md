@@ -16,6 +16,13 @@ the joint positions.
 | ACT | not trained yet | |
 | Diffusion policy | not trained yet | |
 
+Scripted expert with joint offsets, 100 layouts each. It plans with the nominal kinematics
+and has no cameras to correct itself, so it serves as the baseline without visual feedback:
+
+| Joint offset (RMS) | 0.5° | 1° | 2° | 4° |
+|---|---|---|---|---|
+| Success | 100% | 85% | 28% | 6% |
+
 Next: train ACT, calibration error study, diffusion policy, domain randomization, inference
 benchmark on a Jetson Orin Nano.
 
@@ -75,6 +82,26 @@ python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model 
 | `--policy expert` | run the scripted expert as a reference |
 
 Results are written to `outputs/eval/`.
+
+Measure how success drops as one calibration error grows:
+
+```bash
+python -m eval.calibration --policy expert --error joint_offset --sizes 0 0.5 1 2 4 --episodes 100
+```
+
+| Error | Meaning | Unit |
+|---|---|---|
+| `front_shift`, `wrist_shift` | camera displaced | mm |
+| `front_rotation`, `wrist_rotation` | camera turned | deg |
+| `front_focal`, `wrist_focal` | wrong focal length | % |
+| `joint_offset` | encoder zero error, RMS over the arm joints | deg |
+
+Directions are random but fixed per layout, so sizes and policies are compared on the same
+cases. The tests check each error against the geometry it should produce:
+
+```bash
+python -m unittest discover tests
+```
 
 ## Notes
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
+from envs.calibration import CalibrationError
 from envs.robots import SO101, Robot, look_at
 
 CONTROL_HZ = 30
@@ -80,7 +81,10 @@ def build_model(robot: Robot, task: Task) -> mujoco.MjModel:
 
 
 class PegInsertionEnv:
-    """Actions and `state` are joint positions in rad: arm joints, then gripper."""
+    """Actions and `state` are joint positions in rad: arm joints, then gripper.
+
+    Both are in the robot's own, possibly miscalibrated, encoder readings.
+    """
 
     def __init__(self, robot: Robot = SO101, task: Task = Task(), image_size: tuple[int, int] = (240, 320)):
         self.robot, self.task, self.image_size = robot, task, image_size
@@ -94,12 +98,35 @@ class PegInsertionEnv:
         hand = self.model.body(self.model.site("tcp").bodyid[0]).rootid[0]
         self._robot_bodies = set(np.flatnonzero(self.model.body_rootid == hand))
         self._renderer = None
+        self._nominal_cameras = tuple(
+            getattr(self.model, name).copy() for name in ("cam_pos", "cam_quat", "cam_fovy")
+        )
+        self.set_calibration_error(CalibrationError())
+
+    def set_calibration_error(self, error: CalibrationError) -> None:
+        """Replace the current error. Joint offsets take effect at the next reset."""
+        model = self.model
+        model.cam_pos[:], model.cam_quat[:], model.cam_fovy[:] = self._nominal_cameras
+        for name in ("front", "wrist"):
+            camera, camera_error = model.camera(name).id, getattr(error, name)
+            shift, turn, quat = np.zeros(3), np.zeros(4), model.cam_quat[camera].copy()
+            mujoco.mju_rotVecQuat(shift, np.array(camera_error.shift_mm) / 1e3, quat)
+            model.cam_pos[camera] += shift
+            rotation = np.deg2rad(camera_error.rotation_deg)
+            angle = np.linalg.norm(rotation)
+            mujoco.mju_axisAngle2Quat(turn, rotation / angle if angle else np.array([1.0, 0, 0]), angle)
+            mujoco.mju_mulQuat(model.cam_quat[camera], quat, turn)
+            half = np.tan(np.deg2rad(model.cam_fovy[camera]) / 2) / camera_error.focal_scale
+            model.cam_fovy[camera] = np.rad2deg(2 * np.arctan(half))
+        self._joint_offset = np.zeros(len(self.act_ids))
+        if error.joint_offset_deg is not None:
+            self._joint_offset[:-1] = np.deg2rad(error.joint_offset_deg)
 
     def reset(self, seed: int | None = None) -> None:
         rng = np.random.default_rng(seed)
         robot, task = self.robot, self.task
         mujoco.mj_resetData(self.model, self.data)
-        start = np.array([*robot.home, robot.gripper_open])
+        start = np.array([*robot.home, robot.gripper_open]) + self._joint_offset
         self.data.qpos[self.qpos_ids] = start
         self.data.ctrl[self.act_ids] = start
 
@@ -117,13 +144,13 @@ class PegInsertionEnv:
         mujoco.mj_forward(self.model, self.data)
 
     def step(self, action: np.ndarray) -> None:
-        self.data.ctrl[self.act_ids] = np.clip(action, self.ctrl_low, self.ctrl_high)
+        self.data.ctrl[self.act_ids] = np.clip(action + self._joint_offset, self.ctrl_low, self.ctrl_high)
         mujoco.mj_step(self.model, self.data, SUBSTEPS)
         mujoco.mj_forward(self.model, self.data)
 
     @property
     def state(self) -> np.ndarray:
-        return self.data.qpos[self.qpos_ids].copy()
+        return self.data.qpos[self.qpos_ids] - self._joint_offset
 
     def pose(self, body: str) -> tuple[np.ndarray, np.ndarray]:
         """World position and rotation matrix. For evaluation and the expert only."""
