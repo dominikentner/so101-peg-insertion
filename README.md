@@ -9,7 +9,7 @@ kinematic calibration errors.
 
 - [x] Load the arm and move its joints
 - [x] Task scene and scripted expert (500/500 random layouts solved)
-- [ ] Record 50–100 demonstrations
+- [x] Record 100 demonstrations
 - [ ] Train and evaluate ACT
 - [ ] Write up first results
 - [ ] Diffusion policy, domain randomization, calibration-error study
@@ -20,7 +20,8 @@ kinematic calibration errors.
 ```
 assets/    robot model
 envs/      task scene, environment and robot descriptions
-expert/    inverse kinematics and scripted expert
+expert/    inverse kinematics, scripted expert and recording
+data/      recorded datasets (not in git)
 scripts/   standalone checks
 ```
 
@@ -60,6 +61,23 @@ The task is to pick up a 16 mm square peg and insert it into a 25 mm deep hole w
 clearance on each side. Peg and hole positions and rotations are random. The expert uses
 exact object poses from the simulator; learned policies will only see the cameras and
 joint positions.
+
+## Record demonstrations
+
+```bash
+python -m expert.record --episodes 100
+```
+
+This writes a LeRobot dataset to `data/so101_peg_insertion`. Small random disturbances push
+the arm off course while the recorded actions stay correct, so the data includes recoveries.
+Rendering dominates the run time: about 9 minutes on an M1.
+
+Browse an episode, or watch the disturbed expert live:
+
+```bash
+lerobot-dataset-viz --repo-id local/so101_peg_insertion --root data/so101_peg_insertion --episode-index 0
+mjpython -m expert.run --episodes 4 --disturbance 0.5 --view
+```
 
 ## Add a robot
 

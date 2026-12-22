@@ -9,28 +9,32 @@ import argparse
 import multiprocessing as mp
 import time
 from collections import Counter
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
 from envs.peg_insertion import CONTROL_HZ, PegInsertionEnv
 from expert.scripted import Expert
+from expert.disturbance import Disturbance
 from expert.ik import IKError
 
 _env = None
 
 
-def run_episode(seed: int, frames: list | None = None, viewer=None) -> tuple[int, str, int]:
+def run_episode(seed: int, frames: list | None = None, viewer=None, disturbance: float = 0.0) -> tuple[int, str, int]:
     global _env
     if _env is None:
         _env = PegInsertionEnv()
     _env.reset(seed)
     steps, start = 0, time.perf_counter()
+    expert = Expert(_env)
+    noise = Disturbance(len(_env.robot.arm_joints), disturbance, seed)
     try:
-        for action in Expert(_env).actions():
+        for action in expert.actions():
             if frames is not None:
                 frames.append(np.hstack([_env.render("front"), _env.render("wrist")]))
-            _env.step(action)
+            _env.step(noise.apply(action, expert.noise_scale))
             steps += 1
             if viewer is not None:
                 if not viewer.is_running():
@@ -42,7 +46,7 @@ def run_episode(seed: int, frames: list | None = None, viewer=None) -> tuple[int
     return seed, _env.outcome(), steps
 
 
-def watch(seeds) -> list[tuple[int, str, int]]:
+def watch(seeds, disturbance: float) -> list[tuple[int, str, int]]:
     global _env
     from mujoco import viewer as mj_viewer
 
@@ -52,7 +56,7 @@ def watch(seeds) -> list[tuple[int, str, int]]:
         viewer.cam.lookat[:] = [0.17, 0, 0.05]
         viewer.cam.distance, viewer.cam.azimuth, viewer.cam.elevation = 0.6, 150, -30
         for seed in seeds:
-            results.append(run_episode(seed, viewer=viewer))
+            results.append(run_episode(seed, viewer=viewer, disturbance=disturbance))
             print(f"seed {seed}: {results[-1][1]}")
             if not viewer.is_running():
                 break
@@ -65,22 +69,23 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--video", type=Path, help="record front and wrist views (single process)")
+    parser.add_argument("--disturbance", type=float, default=0.0, help="joint noise, std in deg")
     parser.add_argument("--view", action="store_true", help="watch live in real time")
     args = parser.parse_args()
     seeds = range(args.first_seed, args.first_seed + args.episodes)
 
     if args.view:
-        results = watch(seeds)
+        results = watch(seeds, args.disturbance)
     elif args.video:
         from envs.video import write_video
 
         frames = []
-        results = [run_episode(seed, frames) for seed in seeds]
+        results = [run_episode(seed, frames, disturbance=args.disturbance) for seed in seeds]
         write_video(args.video, frames, CONTROL_HZ)
         print(f"Wrote {args.video}")
     else:
         with mp.get_context("spawn").Pool(args.workers) as pool:
-            results = pool.map(run_episode, seeds, chunksize=5)
+            results = pool.map(partial(run_episode, disturbance=args.disturbance), seeds, chunksize=5)
 
     counts = Counter(outcome for _, outcome, _ in results)
     print(f"Success: {counts['success']}/{len(results)}, "
