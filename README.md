@@ -46,7 +46,21 @@ errors on the wrist camera do much less.
 
 The scripted expert plans with the nominal kinematics and has no cameras to correct itself.
 With the same joint offsets it reaches 100 / 85 / 28 / 6%. ACT starts lower and loses a
-similar share, so there is no sign yet that it uses the images to compensate.
+similar share, so there is no sign yet that it uses the images to compensate. One likely
+reason: it executes 100 actions per prediction, so it only looks at the images every 3.3 s.
+
+### Which camera it uses
+
+The same 100 layouts with one camera replaced by its average training colour:
+
+| Hidden camera | Success |
+|---|---|
+| None | 60% |
+| Wrist | 36% |
+| Front | 0% |
+
+A black image gives nearly the same (34% and 0%). The wrist camera does contribute, although
+the policy tolerates errors in its pose.
 
 All results are from simulation and a single training run.
 
@@ -109,6 +123,12 @@ python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model 
 | `--policy expert` | run the scripted expert as a reference |
 
 Results are written to `outputs/eval/`.
+
+Hide a camera from the policy:
+
+```bash
+python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model --hide-camera wrist
+```
 
 Measure how success drops as one calibration error grows:
 
