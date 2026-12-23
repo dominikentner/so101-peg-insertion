@@ -13,18 +13,40 @@ the joint positions.
 | Policy | Success | Layouts |
 |---|---|---|
 | Scripted expert (uses true object poses) | 100% | 500 |
-| ACT | not trained yet | |
+| ACT, 100 demonstrations, 100k steps | 60% | 100 |
 | Diffusion policy | not trained yet | |
 
-Scripted expert with joint offsets, 100 layouts each. It plans with the nominal kinematics
-and has no cameras to correct itself, so it serves as the baseline without visual feedback:
+ACT levels off after 80k steps (1%, 9%, 22%, 59% and 60% at 20k to 100k). Its failures at
+100k: missed the hole 21, did not lift the peg 14, never touched it 5. On layouts it was
+trained on it solved 24 of 25, so a run with 400 demonstrations is next.
 
-| Joint offset (RMS) | 0.5° | 1° | 2° | 4° |
-|---|---|---|---|---|
-| Success | 100% | 85% | 28% | 6% |
+### Calibration errors
 
-Next: train ACT, calibration error study, diffusion policy, domain randomization, inference
-benchmark on a Jetson Orin Nano.
+Success on the same 100 layouts, with errors the policy was not trained for. With 100
+layouts the 95% interval is up to 10 points either way, so small differences mean little.
+
+| Error | Size | ACT success |
+|---|---|---|
+| None | | 60% |
+| Front camera rotated | 0.5° / 1° / 2° / 4° | 44 / 28 / 12 / 4% |
+| Front camera shifted | 2 / 5 / 10 / 20 mm | 60 / 46 / 21 / 7% |
+| Front focal length | 1 / 2 / 5 / 10% | 59 / 55 / 40 / 23% |
+| Wrist camera rotated | 0.5° / 1° / 2° / 4° | 55 / 57 / 55 / 53% |
+| Wrist camera shifted | 2 / 5 / 10 / 20 mm | 58 / 55 / 52 / 42% |
+| Wrist focal length | 1 / 2 / 5 / 10% | 56 / 53 / 52 / 52% |
+| Joint offsets (RMS) | 0.5° / 1° / 2° / 4° | 54 / 42 / 21 / 5% |
+
+The front camera pose matters most: half a degree of rotation costs 16 points. The same
+errors on the wrist camera do much less.
+
+The scripted expert plans with the nominal kinematics and has no cameras to correct itself.
+With the same joint offsets it reaches 100 / 85 / 28 / 6%. ACT starts lower and loses a
+similar share, so there is no sign yet that it uses the images to compensate.
+
+All results are from simulation and a single training run.
+
+Next: 400 demonstrations, diffusion policy, domain randomization, inference benchmark on a
+Jetson Orin Nano.
 
 ## Setup
 
