@@ -13,6 +13,23 @@ The arm picks up a 16 mm square peg and inserts it into a 25 mm deep hole with 1
 clearance per side. Peg and hole poses are random. The policies get two camera images and
 the joint positions.
 
+## Why this project
+
+I build software for production lines, from assembly and calibration to quality monitoring. I
+keep asking myself which assembly steps a robot could take over, and whether it would be
+worth it.
+
+Fitting one part into another looks simple, but it needs millimetre accuracy. A robot that
+learns from demonstrations could avoid programming every variant by hand. But if it only works
+with a perfectly calibrated setup, the effort just moves from programming to calibration and
+maintenance.
+
+So this project asks two things: can a policy learn the task from demonstrations, and how
+accurate do the cameras and joints have to be for it to keep working?
+
+It is a first step. The plan is to move on to a more complex, hand-like gripper and to tasks
+that a simple two-finger gripper cannot do.
+
 ## Status
 
 | Policy | Success | Layouts |
