@@ -107,6 +107,8 @@ def main() -> None:
     parser.add_argument("--policy", required=True, help="expert, hold, or a pretrained_model folder")
     parser.add_argument("--episodes", type=int, default=50)
     parser.add_argument("--first-seed", type=int, default=0)
+    parser.add_argument("--training-layouts", action="store_true",
+                        help="use the recorded layouts instead, to measure overfitting")
     parser.add_argument("--device", default=None, help="cuda, mps or cpu; best available by default")
     parser.add_argument("--n-action-steps", type=int, help="actions to use from each predicted chunk")
     parser.add_argument("--hide-camera", choices=("front", "wrist"), help="test how much the policy uses it")
@@ -115,8 +117,9 @@ def main() -> None:
     parser.add_argument("--video", type=Path, help="record front and wrist views")
     parser.add_argument("--view", action="store_true", help="watch live in real time")
     args = parser.parse_args()
-    seeds = range(args.first_seed, args.first_seed + args.episodes)
-    if seeds.stop > FIRST_SEED:
+    first_seed = args.first_seed + (FIRST_SEED if args.training_layouts else 0)
+    seeds = range(first_seed, first_seed + args.episodes)
+    if seeds.stop > FIRST_SEED and not args.training_layouts:
         parser.error(f"seeds from {FIRST_SEED} are training layouts")
 
     env = PegInsertionEnv()
@@ -129,6 +132,8 @@ def main() -> None:
             parser.error("--hide-camera needs a trained policy")
         policy.hide(args.hide_camera, args.hide_with)
         name += f"_no_{args.hide_camera}_{args.hide_with}"
+    if args.training_layouts:
+        name += "_training_layouts"
     name = args.name or name
 
     frames, viewer = [], None
