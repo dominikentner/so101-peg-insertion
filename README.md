@@ -1,5 +1,10 @@
 # SO-101 peg insertion
 
+![ACT inserting the peg on three unseen layouts](assets/act_insertion.gif)
+
+*The trained ACT policy on three layouts it has not seen, at twice real speed: front camera
+(left) and wrist camera (right). These are successful runs; it solves 60 of 100.*
+
 Peg-in-hole insertion with a simulated SO-101 arm, learned from demonstrations in MuJoCo
 with LeRobot. The goal is to measure how much camera and joint calibration error ACT and a
 diffusion policy can tolerate before insertions fail.
