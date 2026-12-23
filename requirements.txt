@@ -1,3 +1,3 @@
 mujoco==4.2.0
-lerobot[training,viz]==0.7.1
+lerobot[training,viz,diffusion]==0.7.1
 matplotlib==3.11.2

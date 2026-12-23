@@ -169,6 +169,12 @@ lerobot-train --config_path=train/act.yaml --steps=300 --output_dir=outputs/trai
 lerobot-train --config_path=train/act.yaml
 ```
 
+Train the diffusion policy. The model is half the default width, to fit into 8 GB of GPU memory:
+
+```bash
+lerobot-train --config_path=train/diffusion.yaml
+```
+
 Resume an interrupted run:
 
 ```bash

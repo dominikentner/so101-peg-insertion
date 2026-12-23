@@ -1,0 +1,24 @@
+# Diffusion policy on the recorded demonstrations. Run from the project folder:
+#   lerobot-train --config_path=train/diffusion.yaml
+# Any value can be overridden, for example: --steps=300 --output_dir=outputs/train/test
+dataset:
+  repo_id: local/so101_peg_insertion
+  root: data/so101_peg_insertion
+policy:
+  type: diffusion
+  n_obs_steps: 2
+  horizon: 64
+  n_action_steps: 32 # looks at the images about once per second
+  down_dims: [256, 512, 1024] # half the default width, to fit into 8 GB of GPU memory
+  noise_scheduler_type: DDIM # same training as DDPM, but needs fewer steps per decision
+  num_inference_steps: 10
+  push_to_hub: false # LeRobot uploads models by default
+trackio:
+  enable: false # logs are uploaded by default too
+output_dir: outputs/train/diffusion
+batch_size: 8
+steps: 200000
+save_freq: 20000 # about 1.1 GB per checkpoint
+log_freq: 100
+env_eval_freq: 0 # evaluated separately with eval/run.py
+seed: 1000
