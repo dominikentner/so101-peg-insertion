@@ -15,8 +15,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 RESULTS, PLOTS = Path("outputs"), Path("assets/plots")
-STEPS = (20_000, 40_000, 60_000, 80_000, 100_000)
-CALIBRATED = "act_400_100000"  # policy in the calibration plot
+RUNS = (("act", "100 demonstrations", 100_000), ("act_400", "400 demonstrations", 200_000))
+CHECKPOINT_EVERY = 20_000
+CALIBRATED = "act_400_200000"  # policy in the calibration plot
 BLUE, ORANGE, GREEN, GRAY = "#257de0", "#f47230", "#00b894", "#8a8a8a"
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 
@@ -49,18 +50,22 @@ def format_axis(ax) -> None:
 
 def plot_training() -> None:
     """Training against unseen layouts: a growing gap means overfitting."""
-    fig, ax = plt.subplots(figsize=(6.4, 3.8))
-    x = [steps / 1000 for steps in STEPS]
-    for suffix, label, color in (("_training_layouts", "Layouts used for training", ORANGE), ("", "Unseen layouts", BLUE)):
-        results = [load(RESULTS / "eval" / f"act_{steps:06d}{suffix}.json") for steps in STEPS]
-        draw(ax, x, results, label, color)
-        ax.annotate(f"{results[-1]['success_rate']:.0%}", (x[-1], 100 * results[-1]["success_rate"]),
-                    xytext=(9, 0), textcoords="offset points", va="center")
-    format_axis(ax)
-    ax.set_xticks(x, [f"{v:.0f}k" for v in x])
-    ax.set_xlabel("Training steps")
-    ax.set_title("ACT success during training, 100 demonstrations")
-    ax.legend(loc="upper left")
+    fig, axes = plt.subplots(1, 2, figsize=(8, 3.1), sharey=True, layout="constrained", width_ratios=(1, 1.6))
+    for ax, (run, title, last) in zip(axes, RUNS):
+        steps = range(CHECKPOINT_EVERY, last + 1, CHECKPOINT_EVERY)
+        x = [step / 1000 for step in steps]
+        for suffix, label, color, nudge in (("_training_layouts", "Layouts used for training", ORANGE, 3),
+                                            ("", "Unseen layouts", BLUE, -3)):
+            results = [load(RESULTS / "eval" / f"{run}_{step:06d}{suffix}.json") for step in steps]
+            draw(ax, x, results, label, color)
+            ax.annotate(f"{results[-1]['success_rate']:.0%}", (x[-1], 100 * results[-1]["success_rate"]),
+                        xytext=(9, nudge), textcoords="offset points", va="center")
+        format_axis(ax)
+        ticks = x if len(x) <= 5 else x[1::2]
+        ax.set_xticks(ticks, [f"{v:.0f}k" for v in ticks])
+        ax.set_xlabel("Training steps")
+        ax.set_title(title)
+    axes[1].legend(loc="lower right")
     fig.savefig(PLOTS / "training.png")
     plt.close(fig)
 
@@ -87,7 +92,7 @@ def plot_calibration() -> None:
         ax.set_title(title)
         ax.set_xlabel(xlabel)
         ax.legend(loc="lower right", bbox_to_anchor=(1.02, 0.98), ncols=2, fontsize=9, columnspacing=1.2, handlelength=1.4)
-    fig.suptitle("ACT trained on 400 demonstrations, 100 layouts per point", x=0.01, ha="left", fontsize=12)
+    fig.suptitle("ACT, 400 demonstrations, 200k steps, 100 layouts per point", x=0.01, ha="left", fontsize=12)
     fig.savefig(PLOTS / "calibration.png")
     plt.close(fig)
 
