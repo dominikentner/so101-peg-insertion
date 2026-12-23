@@ -21,14 +21,19 @@ the joint positions.
 | ACT, 100 demonstrations, 100k steps | 60% | 100 |
 | Diffusion policy | not trained yet | |
 
-ACT levels off after 80k steps (1%, 9%, 22%, 59% and 60% at 20k to 100k). Its failures at
-100k: missed the hole 21, did not lift the peg 14, never touched it 5. On layouts it was
-trained on it solved 24 of 25, so a run with 400 demonstrations is next.
+![ACT success on training and unseen layouts over training steps](assets/plots/training.png)
+
+Shaded areas are 95% intervals. ACT levels off after 80k steps. At 100k it solves 85 of the
+100 layouts it was trained on but only 60 unseen ones, so it overfits, and a run with 400
+demonstrations is next. Its failures on unseen layouts: missed the hole 21, did not lift the
+peg 14, never touched it 5.
 
 ### Calibration errors
 
 Success on the same 100 layouts, with errors the policy was not trained for. With 100
 layouts the 95% interval is up to 10 points either way, so small differences mean little.
+
+![Success against the size of each calibration error](assets/plots/calibration.png)
 
 | Error | Size | ACT success |
 |---|---|---|
@@ -118,6 +123,7 @@ python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model 
 | Option | Effect |
 |---|---|
 | `--n-action-steps 25` | replan after 25 actions instead of 100 |
+| `--training-layouts` | test on the recorded layouts, to measure overfitting |
 | `--view` | live view (with `mjpython` on macOS) |
 | `--video outputs/eval.mp4` | save front and wrist views |
 | `--policy expert` | run the scripted expert as a reference |
@@ -148,6 +154,13 @@ cases. The tests check each error against the geometry it should produce:
 
 ```bash
 python -m unittest discover tests
+```
+
+Redraw the plots from the saved results. This needs the ACT checkpoints from 20k to 100k
+evaluated on 100 layouts, with and without `--training-layouts`, and all calibration errors:
+
+```bash
+python -m eval.plots
 ```
 
 ## Notes
