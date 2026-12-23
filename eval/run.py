@@ -109,6 +109,8 @@ def main() -> None:
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--device", default=None, help="cuda, mps or cpu; best available by default")
     parser.add_argument("--n-action-steps", type=int, help="actions to use from each predicted chunk")
+    parser.add_argument("--hide-camera", choices=("front", "wrist"), help="test how much the policy uses it")
+    parser.add_argument("--hide-with", choices=("black", "average"), default="average")
     parser.add_argument("--name", help="name of the result file")
     parser.add_argument("--video", type=Path, help="record front and wrist views")
     parser.add_argument("--view", action="store_true", help="watch live in real time")
@@ -122,6 +124,11 @@ def main() -> None:
         policy, name = load_policy(args.policy, env, args.device, args.n_action_steps)
     except FileNotFoundError as error:
         parser.error(str(error))
+    if args.hide_camera:
+        if not isinstance(policy, LeRobotPolicy):
+            parser.error("--hide-camera needs a trained policy")
+        policy.hide(args.hide_camera, args.hide_with)
+        name += f"_no_{args.hide_camera}_{args.hide_with}"
     name = args.name or name
 
     frames, viewer = [], None

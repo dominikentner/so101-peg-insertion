@@ -94,7 +94,14 @@ class LeRobotPolicy:
         self._chunked = config.n_obs_steps == 1 and getattr(config, "temporal_ensemble_coeff", None) is None
         self._steps = config.n_action_steps
         self._queue = deque()
+        self._hidden = {}
         self.decision_times = []
+
+    def hide(self, camera: str, fill: str) -> None:
+        """Replace a camera by a `black` image or by its `average` training colour."""
+        if camera not in self._cameras:
+            raise ValueError(f"the policy has no camera {camera!r}")
+        self._hidden[camera] = fill
 
     def reset(self) -> None:
         self.policy.reset()
@@ -108,10 +115,15 @@ class LeRobotPolicy:
         for camera in self._cameras:
             image = torch.from_numpy(observation.image(camera).copy()).permute(2, 0, 1)
             batch[f"observation.images.{camera}"] = image.float() / 255
+            if self._hidden.get(camera) == "black":
+                batch[f"observation.images.{camera}"].zero_()
 
         start = time.perf_counter()
         with torch.inference_mode():
             batch = self._pre(batch)
+            for camera, fill in self._hidden.items():
+                if fill == "average":
+                    batch[f"observation.images.{camera}"].zero_()  # images are normalized to zero mean
             if self._chunked:
                 actions = self._post(self.policy.predict_action_chunk(batch)[:, : self._steps])[0]
             else:
