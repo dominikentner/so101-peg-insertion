@@ -54,10 +54,13 @@ def collect(seed: int, disturbance: float) -> tuple[int, str, dict | None]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--episodes", type=int, default=100)
+    parser.add_argument("--first-seed", type=int, default=FIRST_SEED)
     parser.add_argument("--disturbance", type=float, default=0.5, help="joint noise, std in deg")
     parser.add_argument("--root", type=Path, default=Path("data/so101_peg_insertion"))
     parser.add_argument("--workers", type=int, default=2)
     args = parser.parse_args()
+    if args.first_seed < FIRST_SEED:
+        parser.error(f"seeds below {FIRST_SEED} are reserved for evaluation")
     if args.root.exists():
         parser.error(f"{args.root} already exists; choose another --root or remove it first")
 
@@ -84,7 +87,7 @@ def main() -> None:
     kept, rejected = [], {}
     with mp.get_context("spawn").Pool(args.workers) as pool:
         # Submit in batches so finished episodes do not pile up in memory.
-        for first in count(FIRST_SEED, args.workers):
+        for first in count(args.first_seed, args.workers):
             batch = range(first, first + args.workers)
             for seed, outcome, episode in pool.map(partial(collect, disturbance=args.disturbance), batch, 1):
                 if len(kept) == args.episodes:
