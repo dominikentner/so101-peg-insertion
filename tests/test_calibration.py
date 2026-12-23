@@ -7,7 +7,7 @@ import unittest
 
 import numpy as np
 
-from envs.calibration import KINDS, CalibrationError, CameraError, random_error
+from envs.calibration import KINDS, CalibrationError, CameraError, random_cameras, random_error
 from envs.peg_insertion import PegInsertionEnv
 
 
@@ -103,6 +103,29 @@ class CalibrationErrorTest(unittest.TestCase):
             self.assertAlmostEqual(np.sqrt(np.mean(np.square(offsets))), 2)
             double = random_error("front_shift", 14, 5, seed).front.shift_mm
             np.testing.assert_allclose(double, 2 * np.array(shift))
+
+    def test_random_cameras_stay_within_the_limits(self):
+        sizes = []
+        for seed in range(500):
+            error = random_cameras(10, 2, seed)
+            self.assertIsNone(error.joint_offset_deg)
+            for camera in (error.front, error.wrist):
+                self.assertEqual(camera.focal_scale, 1)
+                sizes.append((np.linalg.norm(camera.shift_mm) / 10, np.linalg.norm(camera.rotation_deg) / 2))
+        self.assertLessEqual(np.max(sizes), 1)
+        np.testing.assert_allclose(np.mean(sizes, axis=0), 0.5, atol=0.05)  # uniform sizes
+        self.assertGreater(np.min(np.max(sizes, axis=0)), 0.95)  # the range is used
+
+    def test_random_cameras_repeat_and_differ_between_seeds(self):
+        self.assertEqual(random_cameras(10, 2, 7), random_cameras(10, 2, 7))
+        self.assertNotEqual(random_cameras(10, 2, 7), random_cameras(10, 2, 8))
+        error = random_cameras(10, 2, 7)
+        self.assertNotEqual(error.front, error.wrist)
+
+    def test_no_camera_variation_by_default(self):
+        assert_same_image(self.look(random_cameras(0, 0, 7)), self.look())
+        for name, value in zip(("cam_pos", "cam_quat", "cam_fovy"), self.env._nominal_cameras):
+            np.testing.assert_allclose(getattr(self.model, name), value, atol=1e-12)
 
 
 if __name__ == "__main__":

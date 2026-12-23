@@ -55,3 +55,21 @@ def random_error(kind: str, size: float, joints: int, seed: int) -> CalibrationE
         vector = tuple(size * direction / np.linalg.norm(direction))
         error = CameraError(**{"shift_mm" if what == "shift" else "rotation_deg": vector})
     return CalibrationError(**{camera: error})
+
+
+def random_cameras(max_shift_mm: float, max_rotation_deg: float, seed: int) -> CalibrationError:
+    """Both cameras displaced at random within the limits, for domain randomization.
+
+    Directions are random and sizes uniform up to the limit. Doubling a limit doubles the
+    displacement for the same seed.
+    """
+    rng = np.random.default_rng([seed, 3])  # independent of layout, disturbance and test errors
+
+    def displace(limit: float) -> tuple[float, ...]:
+        direction = rng.standard_normal(3)
+        return tuple(limit * rng.uniform() * direction / np.linalg.norm(direction))
+
+    front, wrist = (
+        CameraError(shift_mm=displace(max_shift_mm), rotation_deg=displace(max_rotation_deg)) for _ in range(2)
+    )
+    return CalibrationError(front=front, wrist=wrist)

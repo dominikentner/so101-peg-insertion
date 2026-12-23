@@ -123,6 +123,13 @@ python -m expert.record --episodes 100
 lerobot-dataset-viz --repo-id local/so101_peg_insertion --root data/so101_peg_insertion --episode-index 0
 ```
 
+Record the same demonstrations with both cameras displaced at random in each episode, here by
+up to 10 mm and 2°:
+
+```bash
+python -m expert.record --episodes 100 --camera-shift 10 --camera-rotation 2 --root data/varied_cameras
+```
+
 Train ACT. A short run first, then the full 100k steps (about 18 h on an M1):
 
 ```bash
