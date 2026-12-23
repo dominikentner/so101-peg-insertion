@@ -2,8 +2,9 @@
 
 ![ACT inserting the peg on three unseen layouts](assets/act_insertion.gif)
 
-*The trained ACT policy on three layouts it has not seen, at twice real speed: front camera
-(left) and wrist camera (right). These are successful runs; it solves 60 of 100.*
+*ACT trained on 100 demonstrations, on three layouts it has not seen, at twice real speed:
+front camera (left) and wrist camera (right). These are successful runs; it solves 60 of 100.
+With 400 demonstrations it solves 86.*
 
 Peg-in-hole insertion with a simulated SO-101 arm, learned from demonstrations in MuJoCo
 with LeRobot. The goal is to measure how much camera and joint calibration error ACT and a
@@ -36,14 +37,17 @@ that a simple two-finger gripper cannot do.
 |---|---|---|
 | Scripted expert (uses true object poses) | 100% | 500 |
 | ACT, 100 demonstrations, 100k steps | 60% | 100 |
+| ACT, 400 demonstrations, 100k steps | 86% | 100 |
 | Diffusion policy | not trained yet | |
 
 ![ACT success on training and unseen layouts over training steps](assets/plots/training.png)
 
-Shaded areas are 95% intervals. ACT levels off after 80k steps. At 100k it solves 85 of the
-100 layouts it was trained on but only 60 unseen ones, so it overfits, and a run with 400
-demonstrations is next. Its failures on unseen layouts: missed the hole 21, did not lift the
-peg 14, never touched it 5.
+Shaded areas are 95% intervals. With 100 demonstrations, ACT levels off after 80k steps. At
+100k it solves 85 of the 100 layouts it was trained on but only 60 unseen ones, so it overfits.
+
+With 400 demonstrations and the same number of steps, it solves 91 of 100 training layouts and
+86 unseen ones (95% interval 78-91%), so the gap shrinks from 25 to 5 points. It missed the
+hole 10 times and did not lift the peg 4 times.
 
 ### Calibration errors
 
@@ -52,42 +56,43 @@ layouts the 95% interval is up to 10 points either way, so small differences mea
 
 ![Success against the size of each calibration error](assets/plots/calibration.png)
 
-| Error | Size | ACT success |
-|---|---|---|
-| None | | 60% |
-| Front camera rotated | 0.5° / 1° / 2° / 4° | 44 / 28 / 12 / 4% |
-| Front camera shifted | 2 / 5 / 10 / 20 mm | 60 / 46 / 21 / 7% |
-| Front focal length | 1 / 2 / 5 / 10% | 59 / 55 / 40 / 23% |
-| Wrist camera rotated | 0.5° / 1° / 2° / 4° | 55 / 57 / 55 / 53% |
-| Wrist camera shifted | 2 / 5 / 10 / 20 mm | 58 / 55 / 52 / 42% |
-| Wrist focal length | 1 / 2 / 5 / 10% | 56 / 53 / 52 / 52% |
-| Joint offsets (RMS) | 0.5° / 1° / 2° / 4° | 54 / 42 / 21 / 5% |
+| Error | Size | 100 demonstrations | 400 demonstrations |
+|---|---|---|---|
+| None | | 60% | 86% |
+| Front camera rotated | 0.5° / 1° / 2° / 4° | 44 / 28 / 12 / 4% | 65 / 38 / 21 / 11% |
+| Front camera shifted | 2 / 5 / 10 / 20 mm | 60 / 46 / 21 / 7% | 86 / 58 / 39 / 11% |
+| Front focal length | 1 / 2 / 5 / 10% | 59 / 55 / 40 / 23% | 90 / 80 / 61 / 35% |
+| Wrist camera rotated | 0.5° / 1° / 2° / 4° | 55 / 57 / 55 / 53% | 89 / 85 / 88 / 85% |
+| Wrist camera shifted | 2 / 5 / 10 / 20 mm | 58 / 55 / 52 / 42% | 86 / 79 / 78 / 55% |
+| Wrist focal length | 1 / 2 / 5 / 10% | 56 / 53 / 52 / 52% | 86 / 83 / 87 / 81% |
+| Joint offsets (RMS) | 0.5° / 1° / 2° / 4° | 54 / 42 / 21 / 5% | 77 / 69 / 27 / 8% |
 
-The front camera pose matters most: half a degree of rotation costs 16 points. The same
-errors on the wrist camera do much less.
+The front camera pose matters most. More demonstrations raise success at every size of front
+camera rotation but do not make the policy robust to it: one degree still costs 48 points. The
+same rotation of the wrist camera has no measurable effect.
 
 The scripted expert plans with the nominal kinematics and has no cameras to correct itself.
-With the same joint offsets it reaches 100 / 85 / 28 / 6%. ACT starts lower and loses a
-similar share, so there is no sign yet that it uses the images to compensate. One likely
-reason: it executes 100 actions per prediction, so it only looks at the images every 3.3 s.
+With the same joint offsets it reaches 100 / 85 / 28 / 6%. ACT with 400 demonstrations does no
+better, so there is no sign yet that it uses the images to compensate. One likely reason: it
+executes 100 actions per prediction, so it only looks at the images every 3.3 s.
 
 ### Which camera it uses
 
 The same 100 layouts with one camera replaced by its average training colour:
 
-| Hidden camera | Success |
-|---|---|
-| None | 60% |
-| Wrist | 36% |
-| Front | 0% |
+| Hidden camera | 100 demonstrations | 400 demonstrations |
+|---|---|---|
+| None | 60% | 86% |
+| Wrist | 36% | 9% |
+| Front | 0% | 2% |
 
-A black image gives nearly the same (34% and 0%). The wrist camera does contribute, although
-the policy tolerates errors in its pose.
+A black image gives nearly the same (wrist 34% and 11%, front 0% and 2%). The policy trained
+on 400 demonstrations needs both cameras, although it tolerates errors in the wrist camera's
+pose.
 
-All results are from simulation and a single training run.
+All results are from simulation, with one training run per dataset.
 
-Next: 400 demonstrations, diffusion policy, domain randomization, inference benchmark on a
-Jetson Orin Nano.
+Next: diffusion policy, domain randomization, inference benchmark on a Jetson Orin Nano.
 
 ## Setup
 

@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 
 RESULTS, PLOTS = Path("outputs"), Path("assets/plots")
 STEPS = (20_000, 40_000, 60_000, 80_000, 100_000)
+CALIBRATED = "act_400_100000"  # policy in the calibration plot
 BLUE, ORANGE, GREEN, GRAY = "#257de0", "#f47230", "#00b894", "#8a8a8a"
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
 
@@ -65,14 +66,14 @@ def plot_training() -> None:
 
 
 def plot_calibration() -> None:
-    nominal = load(RESULTS / "eval" / "act_100000.json")
+    nominal = load(RESULTS / "eval" / f"{CALIBRATED}.json")
     front, wrist = ("Front camera", BLUE), ("Wrist camera", ORANGE)
     panels = (
-        ("Camera rotated", "Error (deg)", (("act_100000_front_rotation", *front), ("act_100000_wrist_rotation", *wrist))),
-        ("Camera shifted", "Error (mm)", (("act_100000_front_shift", *front), ("act_100000_wrist_shift", *wrist))),
-        ("Focal length", "Error (%)", (("act_100000_front_focal", *front), ("act_100000_wrist_focal", *wrist))),
+        ("Camera rotated", "Error (deg)", ((f"{CALIBRATED}_front_rotation", *front), (f"{CALIBRATED}_wrist_rotation", *wrist))),
+        ("Camera shifted", "Error (mm)", ((f"{CALIBRATED}_front_shift", *front), (f"{CALIBRATED}_wrist_shift", *wrist))),
+        ("Focal length", "Error (%)", ((f"{CALIBRATED}_front_focal", *front), (f"{CALIBRATED}_wrist_focal", *wrist))),
         ("Joint offsets", "Error (deg RMS)",
-         (("act_100000_joint_offset", "ACT", GREEN), ("expert_joint_offset", "Scripted expert, no cameras", GRAY))),
+         ((f"{CALIBRATED}_joint_offset", "ACT", GREEN), ("expert_joint_offset", "Scripted expert", GRAY))),
     )  # fmt: skip
     fig, axes = plt.subplots(2, 2, figsize=(8, 6.2), sharey=True, layout="constrained")
     for ax, (title, xlabel, series) in zip(axes.flat, panels):
@@ -85,8 +86,8 @@ def plot_calibration() -> None:
         ax.set_xlim(left=0)
         ax.set_title(title)
         ax.set_xlabel(xlabel)
-        ax.legend(loc="upper right", fontsize=9)
-    fig.suptitle("Success with calibration errors, 100 layouts per point", x=0.01, ha="left", fontsize=12)
+        ax.legend(loc="lower right", bbox_to_anchor=(1.02, 0.98), ncols=2, fontsize=9, columnspacing=1.2, handlelength=1.4)
+    fig.suptitle("ACT trained on 400 demonstrations, 100 layouts per point", x=0.01, ha="left", fontsize=12)
     fig.savefig(PLOTS / "calibration.png")
     plt.close(fig)
 
