@@ -4,11 +4,13 @@
 
 *ACT trained on 100 demonstrations, on three layouts it has not seen, at twice real speed:
 front camera (left) and wrist camera (right). These are successful runs; it solves 60 of 100.
-With 400 demonstrations and 200k steps it solves 95.*
+With 400 demonstrations it solves more than 90.*
 
 Peg-in-hole insertion with a simulated SO-101 arm, learned from demonstrations in MuJoCo
-with LeRobot. The goal is to measure how much camera and joint calibration error ACT and a
-diffusion policy can tolerate before insertions fail.
+with LeRobot. It measures how much camera and joint calibration error ACT and a diffusion
+policy tolerate before insertions fail.
+
+**[Read the report](REPORT.md)** for the method, all results and the discussion.
 
 The arm picks up a 16 mm square peg and inserts it into a 25 mm deep hole with 1 mm
 clearance per side. Peg and hole poses are random. The policies get two camera images and
@@ -31,100 +33,33 @@ accurate do the cameras and joints have to be for it to keep working?
 It is a first step. The plan is to move on to a more complex, hand-like gripper and to tasks
 that a simple two-finger gripper cannot do.
 
-## Status
+## Results
 
-| Policy | Success | Layouts |
-|---|---|---|
-| Scripted expert (uses true object poses) | 100% | 500 |
-| ACT, 100 demonstrations, 100k steps | 60% | 100 |
-| ACT, 400 demonstrations, 100k steps | 86% | 100 |
-| ACT, 400 demonstrations, 200k steps | 95% | 100 |
-| Diffusion policy | not trained yet | |
+Success in percent on 100 layouts that were not used for training. Each policy was trained twice on
+the same 400 demonstrations for 200k steps, shown as run 1 / run 2:
 
-<img src="assets/plots/training.png" width="640" alt="ACT success on training and unseen layouts over training steps">
-
-Shaded areas are 95% intervals. With 100 demonstrations, ACT levels off after 80k steps. At
-100k it solves 85 of the 100 layouts it was trained on but only 60 unseen ones, so it overfits.
-
-With 400 demonstrations and the same number of steps, the gap shrinks from 25 to 5 points. Up
-to 200k steps success rises to 95 of 100 unseen layouts (95% interval 89-98%), with most of
-the gain by 120k. In all 5 failures the arm reached the hole but missed it.
-
-### Comparing the runs
-
-| | 100 demos, 100k steps | 400 demos, 100k steps | 400 demos, 200k steps |
+| | ACT, fixed cameras | ACT, varied cameras | Diffusion, fixed cameras |
 |---|---|---|---|
-| Passes through the data | 33 | 8 | 16 |
-| Unseen layouts (95% interval) | 60% (50-69) | 86% (78-91) | 95% (89-98) |
-| Training layouts (95% interval) | 85% (77-91) | 91% (84-95) | 99% (95-100) |
-| Never touched the peg | 5 | 0 | 0 |
-| Did not lift the peg | 14 | 4 | 0 |
-| Missed the hole | 21 | 10 | 5 |
+| No error | 95 / 91 | 81 / 83 | 96 / 96 |
+| Front camera turned by 1° | 58 / 51 | 75 / 79 | 48 / 25 |
+| Front camera turned by 2° | 29 / 20 | 75 / 90 | 12 / 3 |
+| Wrist camera moved by 5 mm | 94 / 91 | 79 / 80 | 28 / 74 |
+| Joint offsets of 1° | 83 / 84 | 69 / 62 | 74 / 80 |
 
-The failures are counted on the 100 unseen layouts. All runs use the same ones, so they can be
-compared layout by layout. The p-values are from an exact McNemar test.
+*Varied cameras* means that both cameras were moved a little in every demonstration.
 
-| Change | Newly solved | Newly failed | p |
-|---|---|---|---|
-| 100 to 400 demonstrations, both 100k steps | 31 | 5 | < 0.001 |
-| 100k to 200k steps, both 400 demonstrations | 11 | 2 | 0.02 |
+<img src="assets/plots/tolerance.png" width="760" alt="Success of the three policies against the size of six calibration errors">
 
-- More demonstrations gave the larger gain, although each one was seen only a quarter as often.
-  Variety helped more than repetition.
-- Doubling the steps removed the remaining grasp failures and halved the missed holes. What is
-  left is the last part of the task, where only 1 mm of clearance is available.
-- With calibration errors, the longer training gained most in the middle range: 58 to 86% with
-  the front camera shifted by 5 mm, 27 to 47% with joint offsets of 2°. For the largest front
-  camera rotation, front focal length and joint offset there is no clear gain.
+Dots are the two runs, lines their mean, and shaded areas the range between them.
 
-The test only covers the choice of layouts. Each setting was trained once, so differences
-caused by the training itself are not measured.
+- **A good success rate is not enough.** Both diffusion runs solve 96% without an error, but they
+  fail on different errors. A policy should be tested with a slightly wrong setup before it is used.
+- **The front camera angle matters most for ACT.** One degree costs about 40 points.
+- **Varying the cameras in training helps**, but costs about 10 points when nothing is wrong. It does
+  not help against joint offsets.
 
-### Calibration errors
-
-Success on the same 100 layouts, with errors the policy was not trained for. With 100
-layouts the 95% interval is up to 10 points either way, so small differences mean little.
-
-<img src="assets/plots/calibration.png" width="560" alt="Success against the size of each calibration error">
-
-| Error | Size | 100 demos, 100k steps | 400 demos, 100k steps | 400 demos, 200k steps |
-|---|---|---|---|---|
-| None | | 60% | 86% | 95% |
-| Front camera rotated | 0.5° / 1° / 2° / 4° | 44 / 28 / 12 / 4% | 65 / 38 / 21 / 11% | 83 / 58 / 29 / 16% |
-| Front camera shifted | 2 / 5 / 10 / 20 mm | 60 / 46 / 21 / 7% | 86 / 58 / 39 / 11% | 96 / 86 / 48 / 19% |
-| Front focal length | 1 / 2 / 5 / 10% | 59 / 55 / 40 / 23% | 90 / 80 / 61 / 35% | 98 / 96 / 81 / 30% |
-| Wrist camera rotated | 0.5° / 1° / 2° / 4° | 55 / 57 / 55 / 53% | 89 / 85 / 88 / 85% | 96 / 96 / 96 / 95% |
-| Wrist camera shifted | 2 / 5 / 10 / 20 mm | 58 / 55 / 52 / 42% | 86 / 79 / 78 / 55% | 95 / 94 / 88 / 77% |
-| Wrist focal length | 1 / 2 / 5 / 10% | 56 / 53 / 52 / 52% | 86 / 83 / 87 / 81% | 95 / 96 / 94 / 95% |
-| Joint offsets (RMS) | 0.5° / 1° / 2° / 4° | 54 / 42 / 21 / 5% | 77 / 69 / 27 / 8% | 95 / 83 / 47 / 10% |
-
-The front camera pose matters most. A 2 mm shift has no measurable effect in any run. A
-5 mm shift costs 28 points after 100k steps with 400 demonstrations and 9 after 200k. But one
-degree of rotation still costs 37 points, while the wrist camera can be rotated by four degrees
-without loss.
-
-The scripted expert plans with the nominal kinematics and has no cameras to correct itself.
-With the same joint offsets it reaches 100 / 85 / 28 / 6%. At 2° the policy trained for 200k
-steps does better, 47% against 28% on the same layouts (p = 0.003). This suggests that it uses the images
-to correct part of the error. At the other sizes there is no clear difference.
-
-### Which camera it uses
-
-The same 100 layouts with one camera replaced by its average training colour:
-
-| Hidden camera | 100 demos, 100k steps | 400 demos, 100k steps | 400 demos, 200k steps |
-|---|---|---|---|
-| None | 60% | 86% | 95% |
-| Wrist | 36% | 9% | 30% |
-| Front | 0% | 2% | 2% |
-
-A black image gives nearly the same (wrist 34 / 11 / 29%, front 0 / 2 / 2%). The policies
-trained on 400 demonstrations need both cameras, although they tolerate errors in the wrist
-camera's pose.
-
-All results are from simulation, with one training run per dataset.
-
-Next: diffusion policy, domain randomization, inference benchmark on a Jetson Orin Nano.
+All results are from simulation. The next steps are a speed test on a Jetson Orin Nano and the same
+calibration test on a real arm.
 
 ## Setup
 
@@ -169,11 +104,25 @@ lerobot-train --config_path=train/act.yaml --steps=300 --output_dir=outputs/trai
 lerobot-train --config_path=train/act.yaml
 ```
 
+Values in the config can be overridden. This records 400 demonstrations and trains the second
+fixed-camera run of the report:
+
+```bash
+python -m expert.record --episodes 400 --root data/so101_peg_insertion_400
+lerobot-train --config_path=train/act.yaml --dataset.root=data/so101_peg_insertion_400 \
+  --dataset.video_backend=pyav --steps=400000 --save_freq=100000 --seed=2000 \
+  --output_dir=outputs/train/act_400_seed2
+```
+
 Train the diffusion policy. The model is half the default width, to fit into 8 GB of GPU memory:
 
 ```bash
 lerobot-train --config_path=train/diffusion.yaml
 ```
+
+Most runs in the report were trained on a rented RTX 4090 (Vast.ai, Ubuntu 24.04, Python 3.12,
+PyTorch 2.15.0 with CUDA 13.2). 200k steps took 1 h 40 min for ACT and 2 h 7 min for diffusion, at
+$0.44 per hour.
 
 Resume an interrupted run:
 
@@ -189,7 +138,7 @@ python -m eval.run --policy outputs/train/act/checkpoints/last/pretrained_model 
 
 | Option | Effect |
 |---|---|
-| `--n-action-steps 25` | replan after 25 actions instead of 100 |
+| `--n-action-steps 32` | replan after 32 actions instead of 100 |
 | `--training-layouts` | test on the recorded layouts, to measure overfitting |
 | `--view` | live view (with `mjpython` on macOS) |
 | `--video outputs/eval.mp4` | save front and wrist views |
@@ -223,8 +172,8 @@ cases. The tests check each error against the geometry it should produce:
 python -m unittest discover tests
 ```
 
-Redraw the plots from the saved results. This needs every checkpoint of both ACT runs
-evaluated on 100 layouts, with and without `--training-layouts`, and all calibration errors:
+Redraw the plots from the saved results. This needs the evaluated checkpoints and all calibration
+errors of every run in the report:
 
 ```bash
 python -m eval.plots
