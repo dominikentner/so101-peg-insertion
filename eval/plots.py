@@ -1,9 +1,8 @@
-"""Plot saved evaluation results for the README.
+"""Plot saved evaluation results for the report.
 
     python -m eval.plots
 
-Reads outputs/eval and outputs/calibration, writes assets/plots. Shaded areas are 95%
-Wilson intervals.
+Reads outputs/eval and outputs/calibration, writes assets/plots.
 """
 
 import json
@@ -13,13 +12,26 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 
 RESULTS, PLOTS = Path("outputs"), Path("assets/plots")
 RUNS = (("act", "100 demonstrations", 100_000), ("act_400", "400 demonstrations", 200_000))
 CHECKPOINT_EVERY = 20_000
-CALIBRATED = "act_400_200000"  # policy in the calibration plot
-BLUE, ORANGE, GREEN, GRAY = "#257de0", "#f47230", "#00b894", "#8a8a8a"
+BLUE, ORANGE, GREEN = "#257de0", "#f47230", "#00b894"
 INK, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
+
+POLICIES = (("act_400", "ACT, fixed cameras", BLUE), ("act_400_cameras", "ACT, varied cameras", ORANGE),
+            ("diffusion_400", "Diffusion, fixed cameras", GREEN))  # fmt: skip
+SEEDS = ("", "_seed2")  # endings of the run names
+COMPARED_AT = "200000"  # training steps
+ERRORS = (
+    ("front_rotation", "Front camera turned", "Error (deg)"),
+    ("front_shift", "Front camera moved", "Error (mm)"),
+    ("front_focal", "Front focal length", "Error (%)"),
+    ("wrist_rotation", "Wrist camera turned", "Error (deg)"),
+    ("wrist_shift", "Wrist camera moved", "Error (mm)"),
+    ("joint_offset", "Joint offsets", "Error (deg RMS)"),
+)
 
 plt.rcParams.update({
     "font.size": 10, "text.color": INK, "axes.labelcolor": MUTED, "axes.edgecolor": GRID,
@@ -49,7 +61,7 @@ def format_axis(ax) -> None:
 
 
 def plot_training() -> None:
-    """Training against unseen layouts: a growing gap means overfitting."""
+    """Training against unseen layouts, with 95% Wilson intervals. A growing gap means overfitting."""
     fig, axes = plt.subplots(1, 2, figsize=(8, 3.1), sharey=True, layout="constrained", width_ratios=(1, 1.6))
     for ax, (run, title, last) in zip(axes, RUNS):
         steps = range(CHECKPOINT_EVERY, last + 1, CHECKPOINT_EVERY)
@@ -70,35 +82,65 @@ def plot_training() -> None:
     plt.close(fig)
 
 
-def plot_calibration() -> None:
-    nominal = load(RESULTS / "eval" / f"{CALIBRATED}.json")
-    front, wrist = ("Front camera", BLUE), ("Wrist camera", ORANGE)
-    panels = (
-        ("Camera rotated", "Error (deg)", ((f"{CALIBRATED}_front_rotation", *front), (f"{CALIBRATED}_wrist_rotation", *wrist))),
-        ("Camera shifted", "Error (mm)", ((f"{CALIBRATED}_front_shift", *front), (f"{CALIBRATED}_wrist_shift", *wrist))),
-        ("Focal length", "Error (%)", ((f"{CALIBRATED}_front_focal", *front), (f"{CALIBRATED}_wrist_focal", *wrist))),
-        ("Joint offsets", "Error (deg RMS)",
-         ((f"{CALIBRATED}_joint_offset", "ACT", GREEN), ("expert_joint_offset", "Scripted expert", GRAY))),
-    )  # fmt: skip
-    fig, axes = plt.subplots(2, 2, figsize=(8, 6.2), sharey=True, layout="constrained")
-    for ax, (title, xlabel, series) in zip(axes.flat, panels):
-        for name, label, color in series:
-            levels = load(RESULTS / "calibration" / f"{name}.json")["levels"]
-            if levels[0]["size"] != 0:
-                levels = [{"size": 0, **nominal}, *levels]
-            draw(ax, [level["size"] for level in levels], levels, label, color)
+def curve(name: str, error: str) -> tuple[list[float], list[float]]:
+    """Error sizes and success in percent, starting with the test without an error."""
+    levels = {level["size"]: level for level in load(RESULTS / "calibration" / f"{name}_{error}.json")["levels"]}
+    levels[0.0] = load(RESULTS / "eval" / f"{name}.json")
+    sizes = sorted(levels)
+    return sizes, [100 * levels[size]["success_rate"] for size in sizes]
+
+
+def plot_tolerance() -> None:
+    """Both runs of every policy: dots are runs, lines their mean, shaded areas their range."""
+    fig, axes = plt.subplots(2, 3, figsize=(9.5, 6), sharey=True, layout="constrained")
+    for ax, (error, title, xlabel) in zip(axes.flat, ERRORS):
+        for policy, label, color in POLICIES:
+            (x, first), (_, second) = (curve(f"{policy}{seed}_{COMPARED_AT}", error) for seed in SEEDS)
+            ax.fill_between(x, np.minimum(first, second), np.maximum(first, second), color=color, alpha=0.18, linewidth=0)
+            ax.plot(x, np.mean([first, second], axis=0), color=color, linewidth=2, label=label, zorder=3)
+            for run in (first, second):
+                ax.plot(x, run, "o", color=color, markersize=5, markeredgecolor="white", markeredgewidth=0.8,
+                        clip_on=False, zorder=4)
         format_axis(ax)
         ax.set_xlim(left=0)
         ax.set_title(title)
         ax.set_xlabel(xlabel)
-        ax.legend(loc="lower right", bbox_to_anchor=(1.02, 0.98), ncols=2, fontsize=9, columnspacing=1.2, handlelength=1.4)
-    fig.suptitle("ACT, 400 demonstrations, 200k steps, 100 layouts per point", x=0.01, ha="left", fontsize=12)
-    fig.savefig(PLOTS / "calibration.png")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("Success on unseen layouts")
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="outside upper left", ncols=3)
+    fig.savefig(PLOTS / "tolerance.png")
+    plt.close(fig)
+
+
+def plot_learning() -> None:
+    """Success on unseen layouts for every checkpoint that was evaluated."""
+    fig, axes = plt.subplots(1, 3, figsize=(9.5, 3.3), sharey=True, layout="constrained", width_ratios=(2, 2, 1.1))
+    fig.get_layout_engine().set(wspace=0.05)
+    styles = ({"marker": "o", "markeredgecolor": "white", "label": "Run 1"},
+              {"marker": "D", "markerfacecolor": "white", "linestyle": "--", "label": "Run 2"})  # fmt: skip
+    for ax, (policy, title, color) in zip(axes, POLICIES):
+        last = 0
+        for seed, style in zip(SEEDS, styles):
+            files = sorted((RESULTS / "eval").glob(f"{policy}{seed}_[0-9][0-9][0-9][0-9][0-9][0-9].json"))
+            steps = [int(file.stem[-6:]) / 1000 for file in files]
+            ax.plot(steps, [100 * load(file)["success_rate"] for file in files], color=color, linewidth=2,
+                    markersize=6, clip_on=False, zorder=3, **style)
+            last = max(last, *steps)
+        format_axis(ax)
+        ticks = range(0, int(last) + 1, 100)
+        ax.set_xlim(0, last)
+        ax.set_xticks(ticks, [f"{tick}k" if tick else "0" for tick in ticks])
+        ax.set_title(title)
+        ax.set_xlabel("Training steps")
+        ax.legend(loc="lower right" if last > 200 else "upper left")
+    axes[0].set_ylabel("Success on unseen layouts")
+    fig.savefig(PLOTS / "learning.png")
     plt.close(fig)
 
 
 if __name__ == "__main__":
     PLOTS.mkdir(parents=True, exist_ok=True)
     plot_training()
-    plot_calibration()
+    plot_tolerance()
+    plot_learning()
     print(f"Saved plots to {PLOTS}")
