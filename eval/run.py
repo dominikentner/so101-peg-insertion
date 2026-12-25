@@ -99,7 +99,10 @@ def load_policy(source: str, env: PegInsertionEnv, device=None, n_action_steps=N
 
     best = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
     checkpoint = path.resolve().parent
-    return LeRobotPolicy(path, device or best, TASK, n_action_steps), f"{checkpoint.parents[1].name}_{checkpoint.name}"
+    name = f"{checkpoint.parents[1].name}_{checkpoint.name}"
+    if n_action_steps is not None:
+        name += f"_steps_{n_action_steps}"  # keep the results of the normal setting
+    return LeRobotPolicy(path, device or best, TASK, n_action_steps), name
 
 
 def main() -> None:
