@@ -58,8 +58,22 @@ Dots are the two runs, lines their mean, and shaded areas the range between them
 - **Varying the cameras in training helps**, but costs about 10 points when nothing is wrong. It does
   not help against joint offsets.
 
-All results are from simulation. The next steps are a speed test on a Jetson Orin Nano and the same
-calibration test on a real arm.
+### On a Jetson Orin Nano
+
+The policies also run on a small robot computer, converted to ONNX and TensorRT. The robot stays
+simulated on the main computer and keeps moving while the Jetson decides. Even its smallest power mode
+(7 W) is fast enough.
+
+| | Computing time per decision (full power / 7 W mode) | Success on the Jetson | On the M1 |
+|---|---|---|---|
+| ACT, FP16 | 15 / 22 ms | 96% | 95% |
+| Diffusion, FP16 | 86 / 113 ms | 95% | 96% |
+
+<img src="assets/jetson/window.png" width="620" alt="Window on the Jetson with both camera images and the planned joint angles">
+
+*What the Jetson sees and plans, during a decision of the diffusion policy.*
+
+The robot is simulated in all tests. The next step is the same calibration test on a real arm.
 
 ## Setup
 
@@ -166,7 +180,45 @@ python -m eval.calibration --policy expert --error joint_offset --sizes 0 0.5 1 
 | `joint_offset` | encoder zero error, RMS over the arm joints | deg |
 
 Directions are random but fixed per layout, so sizes and policies are compared on the same
-cases. The tests check each error against the geometry it should produce:
+cases.
+
+### Run a policy on a Jetson
+
+Tested on a Jetson Orin Nano Super with JetPack 6.2 and TensorRT 10.3. Convert the policy on the main
+computer, then copy the code and the model to the Jetson:
+
+```bash
+pip install -r jetson/requirements.txt
+python -m jetson.export --policy outputs/train/act/checkpoints/last/pretrained_model --name act
+ssh USER@JETSON mkdir -p so101/models
+scp -r jetson USER@JETSON:so101/
+scp -r outputs/jetson/models/act USER@JETSON:so101/models/
+```
+
+On the Jetson, in the folder `so101`, build the TensorRT versions, check their precision, speed and
+power, and start the server:
+
+```bash
+bash jetson/build.sh models/act
+python3 -m jetson.check models/act
+python3 -m jetson.server
+```
+
+Open a tunnel from the main computer in a second terminal, then evaluate as usual. The policy is
+given as `jetson:MODEL:PRECISION:DELAY`. The delay is the time allowed per decision, in control steps
+of 33 ms. For diffusion, `:5` at the end uses 5 denoising steps instead of 10.
+
+```bash
+ssh -N -L 5600:127.0.0.1:5600 USER@JETSON
+python -m eval.run --policy jetson:act:fp16:1 --episodes 100
+```
+
+`python3 -m jetson.window` shows the images and planned movements on the Jetson's own screen.
+
+### Tests and plots
+
+The tests check the calibration errors against the geometry they should produce, and that no action
+is used too early or too late when a policy runs with a delay:
 
 ```bash
 python -m unittest discover tests

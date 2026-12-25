@@ -11,7 +11,8 @@ errors, both solve more than 90% of unseen layouts, but a front camera turned by
 to 58 and 51% and diffusion to 48 and 25%. Varying the camera poses in training keeps ACT at 75 and
 79%, but costs about 10 points when nothing is wrong. Two runs with the same success rate can
 tolerate very different errors, so a policy should be tested with a slightly wrong setup before it
-is used. All results are from simulation.
+is used. On a Jetson Orin Nano in half precision, both policies keep their success rate while the
+arm moves during each decision. The robot is simulated in all tests.
 
 ## 1 Introduction
 
@@ -250,8 +251,61 @@ repeated. If a failure damages the part or stops the line, the difference is lar
 
 The simulation pauses while the policy computes, so only the last row includes computing time. It
 was measured on an Apple M1 with up to three tests running at once and is approximate. A robot that
-computes the next actions while it moves would lose less time. All policies copy the pace of the
-scripted expert, which needs 7.4 s; faster demonstrations were not tested.
+computes the next actions while it moves would lose less time (section 4.6). All policies copy the
+pace of the scripted expert, which needs 7.4 s; faster demonstrations were not tested.
+
+### 4.6 On a Jetson Orin Nano
+
+A robot would carry a small computer, so the first run of ACT and of diffusion (fixed cameras,
+200,000 steps) was also tested on a Jetson Orin Nano Super with 8 GB. The robot stays simulated on
+the main computer, and the Jetson makes the decisions (Figure 3).
+
+![The computer simulates the robot, the Jetson decides](assets/jetson/loop.png)
+
+*Figure 3: The simulation sends camera images and joint positions to the Jetson and gets joint
+targets back.*
+
+The policies were converted to ONNX and then to TensorRT 10.3, in full (FP32) and half precision
+(FP16). On 30 recorded moments, the ONNX version differs from the original by less than 0.001°.
+TensorRT in FP16 differs by 0.02° on average for the arm joints and by at most 0.4°. The gripper
+differs by up to 3°, at a moment when it is opening or closing quickly.
+
+**Speed.** Computing time per decision at the pace the robot needs, so every 3.3 s for ACT and every
+1.1 s for diffusion. It includes preparing the images, but not the network between the two
+computers. MAXN_SUPER is the fastest power mode of the Jetson, 7 W the most economical one, with
+half of the GPU switched off:
+
+| Policy | Precision | MAXN_SUPER | 7 W |
+|---|---|---|---|
+| ACT | FP16 | 15 ms | 22 ms |
+| ACT | FP32 | 29 ms | 46 ms |
+| Diffusion | FP16 | 86 ms | 113 ms |
+| Diffusion | FP32 | 108 ms | 177 ms |
+
+At this pace the whole board needs about 5 W on average in both modes (4.5 to 5.7 W between
+measurements), hardly more than when idle, so the 7 W mode saves little energy here. Without breaks,
+a decision is faster, probably because the clock stays high (at full power 12 ms for ACT and 40 ms
+for diffusion in FP16), but the board then needs up to 17 W.
+
+**Success.** In the tests above, the simulation waited for each decision. Here the arm keeps moving:
+the images are taken 33 ms (ACT) or 133 ms (diffusion) before the new actions are needed, and the
+actions for that time are skipped. This covers the longest FP16 decision measured in both power
+modes. The same 100 layouts, without calibration errors:
+
+| Policy | Computed on | Time allowed per decision | Success (95% interval) |
+|---|---|---|---|
+| ACT | Apple M1 | the arm waits | 95% (89-98) |
+| ACT | Jetson, FP16 | 33 ms | 96% (90-98) |
+| ACT | Jetson, FP32 | 33 ms | 96% (90-98) |
+| Diffusion | Apple M1 | the arm waits | 96% (90-98) |
+| Diffusion | Jetson, FP16 | 133 ms | 95% (89-98) |
+| Diffusion | Jetson, FP32 | 133 ms | 95% (89-98) |
+| Diffusion | Jetson, FP32 | 200 ms | 99% (95-100) |
+| Diffusion, 5 instead of 10 denoising steps | Jetson, FP16 | 133 ms | 97% (92-99) |
+
+No difference to the results on the M1 can be shown (all p > 0.3). Neither half precision nor
+deciding while the arm moves costs a noticeable amount of success. With 5 denoising steps, diffusion
+takes 73 ms instead of 116 ms in the 7 W mode and succeeds about as often.
 
 ## 5 Discussion
 
@@ -265,7 +319,8 @@ make more sense where the setup changes often.
 
 Speed points the same way. An attempt takes about as long with varied cameras, but more attempts
 fail, so each good part takes about 20% longer. Without errors, diffusion succeeds about as often as
-ACT, but needs about seven times longer for each decision, which matters on a small computer.
+ACT, but needs about seven times longer for each decision. On the Jetson Orin Nano both are fast
+enough for this task, but ACT leaves more time and computing power for other work.
 
 Why do varied cameras cost accuracy when nothing is wrong? With fixed cameras, a spot in the image
 always means the same place on the table. With varied cameras, the policy also has to work out where
@@ -318,6 +373,7 @@ tolerances measured in this way could then set the limits at which the monitorin
 ## 6 Limitations
 
 - Simulation only. Nothing here has been tested on a real arm.
+- On the Jetson, only one training run per policy was tested, and only without calibration errors.
 - One task, one peg, one robot.
 - Two training runs per setting. They show whether an effect repeats, but not reliably how much
   it varies between runs. ACT with fixed cameras has only one run at 400,000 steps.
@@ -337,8 +393,7 @@ failed on different errors.
 Varied cameras in training are one way to make a policy more tolerant, at the price of about 10
 points. In a fixed cell, monitoring the setup is the better choice. In both cases the test comes
 first, because it shows how much error a policy tolerates and when the monitoring has to raise an
-alarm. The next steps are a speed test on a small robot computer (Jetson Orin Nano) and the same
-calibration test on a real arm.
+alarm. The next step is the same calibration test on a real arm.
 
 ## Appendix: Amount of data and training
 
@@ -356,7 +411,7 @@ use the same 100 unseen layouts and one run each (seed 1000).
 
 ![ACT success on training and unseen layouts over the training steps](assets/plots/training.png)
 
-*Figure 3: Success during training with 100 and 400 demonstrations. Shaded areas are 95% intervals.*
+*Figure 4: Success during training with 100 and 400 demonstrations. Shaded areas are 95% intervals.*
 
 More demonstrations gave the larger gain (31 layouts newly solved, 5 newly failed, p < 0.001),
 although each one was seen only a quarter as often. Doubling the steps solved 11 more layouts and
