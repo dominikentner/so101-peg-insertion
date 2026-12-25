@@ -87,11 +87,16 @@ def summarize(episodes: list[dict], decision_times: list[float]) -> dict:
 
 
 def load_policy(source: str, env: PegInsertionEnv, device=None, n_action_steps=None) -> tuple[Policy, str]:
-    """`expert`, `hold` or a pretrained_model folder. Also returns a name for the results."""
+    """`expert`, `hold`, `jetson:...` or a pretrained_model folder. Also returns a name for the results."""
     if source == "expert":
         return ExpertPolicy(env), source
     if source == "hold":
         return HoldPolicy(), source
+    if source.startswith("jetson:"):
+        from jetson.client import JetsonPolicy
+
+        policy = JetsonPolicy(source.removeprefix("jetson:"))
+        return policy, policy.name
     path = Path(source)
     if not (path / "config.json").exists():
         raise FileNotFoundError(f"{path} is not a pretrained_model folder")
@@ -107,7 +112,8 @@ def load_policy(source: str, env: PegInsertionEnv, device=None, n_action_steps=N
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--policy", required=True, help="expert, hold, or a pretrained_model folder")
+    parser.add_argument("--policy", required=True,
+                        help="expert, hold, a pretrained_model folder, or jetson:MODEL:PRECISION:DELAY")
     parser.add_argument("--episodes", type=int, default=50)
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--training-layouts", action="store_true",
